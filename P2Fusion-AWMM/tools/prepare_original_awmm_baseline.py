@@ -1,4 +1,4 @@
-"""Derive a separate original-P2Fusion AWMM experiment from the completed Y experiment config."""
+"""Derive a separate original-P2Fusion baseline from a completed original-Y experiment."""
 import argparse
 import copy
 import hashlib
@@ -25,6 +25,9 @@ def prepare(reference, output, run_dir):
         raise ValueError('Use a NEW baseline run directory')
     original_loss = copy.deepcopy(config['loss'])
     config['model_variant'] = 'original_p2fusion'
+    config['experiment_note'] = ('Original P2Fusion architecture from scratch, five common losses; ' 
+                                 'dataset task, pairing, split, preprocessing and optimizer schedule copied from the reference experiment. ' 
+                                 'No FDN, DWAM or auxiliary reconstruction heads. This is a matched baseline, not an exact paper training reproduction.')
     config['loss']['weights'] = {name: original_loss['weights'][name] for name in FIVE}
     config['loss'].pop('residual_weight', None)
     config['run_dir'] = str(run_dir)

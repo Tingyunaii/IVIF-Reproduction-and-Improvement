@@ -61,12 +61,22 @@ class MSRSLightTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'leakage'):
                 audit_manifests(root / 'splits')
 
+    def test_original_msrs_train_resume_infer_and_pairing_resume_guard(self):
+        self.check_train_resume_infer("original_p2fusion")
+
     def test_full_y_train_resume_infer_and_pairing_resume_guard(self):
+        self.check_train_resume_infer("awmm")
+
+    def check_train_resume_infer(self, variant):
         torch.set_num_threads(1)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.fixture(root)
             config = json.loads((ROOT / 'configs/msrs_y_light_bs32_300.json').read_text())
+            config['model_variant'] = variant
+            if variant == 'original_p2fusion':
+                from models.original_awmm_baseline import FIVE_TERMS
+                config['loss']['weights'] = {k: config['loss']['weights'][k] for k in FIVE_TERMS}
             config['dataset'].update(root=str(root), manifest_dir=str(root / 'splits'), crop_size=64)
             config['dataset']['light_pairing']['probability'] = 1
             config['network'].update(num_blocks=1, Ex_depths=[1], input_resolution=[16,16])
@@ -81,13 +91,19 @@ class MSRSLightTests(unittest.TestCase):
             self.assertEqual(state['step'], 2)
             self.assertEqual(state['config']['dataset']['task'], 'msrs_light')
             self.assertIn('test.json', state['manifest_digest'])
-            self.assertTrue(any(key.startswith('fdn_ir.') for key in state['model']))
+            self.assertEqual(any(key.startswith('fdn_ir.') for key in state['model']), variant == 'awmm')
             logs = [json.loads(line) for line in (root / 'run/metrics.jsonl').read_text().splitlines()]
             training = next(row for row in logs if row['event']=='training')
-            self.assertGreater(training['consistency'], 0)
+            if variant == 'awmm':
+                self.assertGreater(training['consistency'], 0)
+            else:
+                self.assertNotIn('consistency', training)
             validation = next(row for row in logs if row['event']=='validation')
-            self.assertEqual(validation['consistency'], 0)
-            self.assertIn('self_supervision', validation)
+            if variant == 'awmm':
+                self.assertEqual(validation['consistency'], 0)
+                self.assertIn('self_supervision', validation)
+            else:
+                self.assertNotIn('self_supervision', validation)
             config['dataset']['light_pairing']['probability'] = .5
             path.write_text(json.dumps(config))
             with patch('awmm.runtime.build_teachers', return_value=Teachers()), contextlib.redirect_stdout(io.StringIO()):

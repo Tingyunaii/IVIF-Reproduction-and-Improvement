@@ -320,8 +320,8 @@ def main(argv=None):
     data_task = config["dataset"].get("task", "awmm")
     if data_task == "msrs_light":
         from awmm.msrs_light import MSRSLightDataset, audit_manifests
-        if mode != "original_y" or config.get("model_variant", "awmm") != "awmm":
-            raise ValueError("MSRS illumination experiment uses the full adapted original_y network")
+        if mode != "original_y":
+            raise ValueError("MSRS illumination experiments require original_y inputs")
         audit_manifests(manifest_dir)
         digest = manifest_digest([train_manifest, val_manifest, manifest_dir / "test.json"])
         data_options = dict(root=config["dataset"]["root"], crop_size=crop_size, input_mode=mode,
